@@ -1,0 +1,10 @@
+{
+  "name": "test-ai-key-gui",
+  "version": "1.0.0",
+  "description": "Simple web GUI to test SemutSSH AI API keys",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "private": true
+}

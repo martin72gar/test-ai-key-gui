@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>SemutSSH AI Chat</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    margin: 0;
+    padding: 20px;
+    background: #0f172a;
+    color: #e2e8f0;
+    min-height: 100vh;
+  }
+  .container {
+    max-width: 900px;
+    margin: 0 auto;
+    background: #1e293b;
+    border-radius: 12px;
+    padding: 24px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+  }
+  h1 {
+    margin: 0 0 20px;
+    font-size: 22px;
+    color: #38bdf8;
+  }
+  .row {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 12px;
+    flex-wrap: wrap;
+  }
+  .row > * { flex: 1; min-width: 200px; }
+  label {
+    display: block;
+    font-size: 12px;
+    color: #94a3b8;
+    margin-bottom: 4px;
+  }
+  input, select, textarea, button {
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1px solid #334155;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-size: 14px;
+    font-family: inherit;
+  }
+  input:focus, select:focus, textarea:focus {
+    outline: none;
+    border-color: #38bdf8;
+  }
+  textarea {
+    resize: vertical;
+    min-height: 80px;
+  }
+  button {
+    background: #0284c7;
+    border: none;
+    cursor: pointer;
+    font-weight: 600;
+    transition: background 0.15s;
+  }
+  button:hover:not(:disabled) { background: #0369a1; }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  .chat {
+    background: #0f172a;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 14px;
+    min-height: 200px;
+    max-height: 400px;
+    overflow-y: auto;
+    margin: 12px 0;
+    white-space: pre-wrap;
+    word-wrap: break-word;
+  }
+  .msg { margin-bottom: 12px; padding: 10px; border-radius: 6px; }
+  .msg.user { background: #1e40af33; border-left: 3px solid #3b82f6; }
+  .msg.assistant { background: #0f766e33; border-left: 3px solid #14b8a6; }
+  .msg.error { background: #b91c1c33; border-left: 3px solid #ef4444; color: #fca5a5; }
+  .role { font-size: 11px; text-transform: uppercase; color: #94a3b8; margin-bottom: 4px; font-weight: 600; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .elapsed { font-size: 10px; color: #fbbf24; font-weight: 500; text-transform: none; letter-spacing: 0; }
+  .meta { display: flex; gap: 8px; align-items: center; }
+  .model-tag { font-size: 10px; color: #a78bfa; font-weight: 500; text-transform: none; letter-spacing: 0; background: #a78bfa1a; padding: 2px 6px; border-radius: 4px; }
+  .actions { display: flex; gap: 10px; align-items: center; }
+  .small { flex: 0 0 auto; min-width: auto; padding: 10px 16px; }
+  .hint { font-size: 11px; color: #64748b; margin-top: 4px; }
+  .timer {
+    font-size: 12px;
+    color: #fbbf24;
+    font-variant-numeric: tabular-nums;
+    min-width: 80px;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>🤖 SemutSSH AI Chat</h1>
+
+  <div class="row">
+    <div>
+      <label for="apiKey">API Key</label>
+      <input type="password" id="apiKey" placeholder="sk-..." />
+      <div class="hint">Stored locally in your browser only.</div>
+    </div>
+    <div style="flex: 0 0 260px;">
+      <label for="model">Model</label>
+      <select id="model">
+        <option value="claude-opus-4-6">claude-opus-4-6</option>
+        <option value="claude-sonnet-4-6">claude-sonnet-4-6</option>
+        <option value="claude-sonnet-4-5">claude-sonnet-4-5</option>
+        <option value="claude-haiku-4-5">claude-haiku-4-5</option>
+        <option value="gemini-3-pro-preview">gemini-3-pro-preview</option>
+        <option value="gemini-3.1-pro-preview">gemini-3.1-pro-preview</option>
+        <option value="gemini-3-flash-preview">gemini-3-flash-preview</option>
+        <option value="kimi-k2">kimi-k2</option>
+        <option value="kimi-k2.5">kimi-k2.5</option>
+        <option value="minimax-m2.5">minimax-m2.5</option>
+        <option value="glm-4.7">glm-4.7</option>
+      </select>
+    </div>
+  </div>
+
+  <div id="chat" class="chat"></div>
+
+  <div>
+    <label for="message">Message</label>
+    <textarea id="message" placeholder="Type your message... (Ctrl+Enter to send)"></textarea>
+  </div>
+
+  <div class="actions" style="margin-top: 12px;">
+    <button id="sendBtn">Send</button>
+    <button id="clearBtn" style="background: #47694a;">Clear Chat</button>
+    <span id="timer" class="timer"></span>
+  </div>
+</div>
+
+<script>
+  // Use local proxy to avoid CORS. Start with: node server.js
+  const API_URL = "/api/chat";
+  const apiKeyInput = document.getElementById("apiKey");
+  const modelSelect = document.getElementById("model");
+  const messageInput = document.getElementById("message");
+  const chatBox = document.getElementById("chat");
+  const sendBtn = document.getElementById("sendBtn");
+  const clearBtn = document.getElementById("clearBtn");
+  const timerEl = document.getElementById("timer");
+
+  let history = [];
+  let timerInterval = null;
+
+  // Load saved API key
+  apiKeyInput.value = localStorage.getItem("semutssh_api_key") || "";
+  apiKeyInput.addEventListener("change", () => {
+    localStorage.setItem("semutssh_api_key", apiKeyInput.value);
+  });
+
+  function appendMessage(role, content, isError = false, elapsedMs = null, model = null) {
+    const div = document.createElement("div");
+    div.className = "msg " + (isError ? "error" : role);
+    const label = isError ? "Error" : role;
+    const modelHtml = model
+      ? `<span class="model-tag">${escapeHtml(model)}</span>`
+      : "";
+    const elapsedHtml = elapsedMs !== null
+      ? `<span class="elapsed">⏱ ${(elapsedMs / 1000).toFixed(2)}s</span>`
+      : "";
+    div.innerHTML = `<div class="role"><span>${label}</span><span class="meta">${modelHtml}${elapsedHtml}</span></div><div>${escapeHtml(content)}</div>`;
+    chatBox.appendChild(div);
+    chatBox.scrollTop = chatBox.scrollHeight;
+  }
+
+  function startTimer(startTime) {
+    stopTimer();
+    timerEl.textContent = "⏱ 0.0s";
+    timerInterval = setInterval(() => {
+      const elapsed = (Date.now() - startTime) / 1000;
+      timerEl.textContent = `⏱ ${elapsed.toFixed(1)}s`;
+    }, 100);
+  }
+
+  function stopTimer() {
+    if (timerInterval) {
+      clearInterval(timerInterval);
+      timerInterval = null;
+    }
+  }
+
+  function escapeHtml(text) {
+    const div = document.createElement("div");
+    div.textContent = text;
+    return div.innerHTML;
+  }
+
+  async function sendMessage() {
+    const apiKey = apiKeyInput.value.trim();
+    const userMsg = messageInput.value.trim();
+
+    if (!apiKey) {
+      appendMessage("", "Please enter your API key.", true);
+      return;
+    }
+    if (!userMsg) return;
+
+    history.push({ role: "user", content: userMsg });
+    appendMessage("user", userMsg);
+    messageInput.value = "";
+    sendBtn.disabled = true;
+    sendBtn.textContent = "Sending...";
+
+    const startTime = Date.now();
+    const requestedModel = modelSelect.value;
+    startTimer(startTime);
+
+    try {
+      const res = await fetch(API_URL, {
+        method: "POST",
+        headers: {
+          "Authorization": "Bearer " + apiKey,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model: requestedModel,
+          messages: history,
+        }),
+      });
+
+      const data = await res.json();
+      const elapsedMs = Date.now() - startTime;
+
+      if (!res.ok) {
+        throw new Error(data.error?.message || `HTTP ${res.status}`);
+      }
+
+      const reply = data.choices?.[0]?.message?.content || "(no response)";
+      // Prefer the model name reported by the API, fallback to requested
+      const usedModel = data.model || requestedModel;
+      history.push({ role: "assistant", content: reply });
+      appendMessage("assistant", reply, false, elapsedMs, usedModel);
+    } catch (err) {
+      const elapsedMs = Date.now() - startTime;
+      appendMessage("", err.message, true, elapsedMs, requestedModel);
+      history.pop(); // remove failed user message from history
+    } finally {
+      stopTimer();
+      const finalElapsed = ((Date.now() - startTime) / 1000).toFixed(2);
+      timerEl.textContent = `Last: ${finalElapsed}s`;
+      sendBtn.disabled = false;
+      sendBtn.textContent = "Send";
+    }
+  }
+
+  sendBtn.addEventListener("click", sendMessage);
+  clearBtn.addEventListener("click", () => {
+    history = [];
+    chatBox.innerHTML = "";
+  });
+  messageInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      sendMessage();
+    }
+  });
+</script>
+</body>
+</html>
